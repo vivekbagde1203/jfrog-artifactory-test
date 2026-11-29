@@ -157,8 +157,7 @@ FROM PUBLIC;
 
 
 GRANT CONNECT
-ON DATABASE artifactorydb
-TO artifactory;
+GRANT CONNECT ON DATABASE artifactorydb TO artifactory;
 
 Verify:
 \l
