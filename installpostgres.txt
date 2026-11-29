@@ -95,7 +95,7 @@ sudo cp /etc/postgresql/16/main/postgresql.conf \
   /etc/postgresql/16/main/postgresql.conf.bak
 
 sudo vi /etc/postgresql/16/main/postgresql.conf
-listen_addresses = 'localhost,10.0.2.10'
+listen_addresses = 'localhost,172.31.11.28' #database privateIP
 
 port = 5432
 max_connections = 200
@@ -124,7 +124,7 @@ sudo cp /etc/postgresql/16/main/pg_hba.conf \
 sudo vi /etc/postgresql/16/main/pg_hba.conf
 # TYPE DATABASE       USER         ADDRESS         METHOD
 
-host   artifactorydb  artifactory  10.0.1.10/32    scram-sha-256
+host   artifactorydb  artifactory  172.31.13.202/32    scram-sha-256 #JfrogArtifactory-privateIP
 
 sudo systemctl restart postgresql@16-main
 
