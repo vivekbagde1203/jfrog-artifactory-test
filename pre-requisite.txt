@@ -1,0 +1,9 @@
+EC2 instance configuration
+Configuration	    Artifactory EC2	      PostgreSQL EC2
+Instance name	    jfrog-artifactory-01	jfrog-postgresql-01
+Instance type	    t3.xlarge	            t3.large
+RAM	              16 GB	                8 GB
+Operating system	Ubuntu 24.04 LTS	    Ubuntu 24.04 LTS
+Architecture	    x86_64	              x86_64
+Root volume	      30 GB gp3	            20 GB gp3
+Data volume	      100 GB gp3	          50 GB gp3
