@@ -1,0 +1,29 @@
+root@ip-172-31-12-210:/home/ubuntu# docker login http://3.110.84.195:8082/
+Username: admin
+Password: 
+Error response from daemon: Get "https://3.110.84.195:8082/v2/": remote error: tls: unrecognized name
+root@ip-172-31-12-210:/home/ubuntu# 
+
+
+
+vi /etc/docker/daemon.json
+{
+  "insecure-registries": [
+    "3.110.84.195:8082"
+  ],
+  "features": {
+    "containerd-snapshotter": false
+  }
+}
+
+dockerd --validate \
+--config-file=/etc/docker/daemon.json
+
+systemctl restart docker
+
+docker login 3.110.84.195:8082
+
+docker pull nginx:alpine
+docker tag nginx:alpine 3.110.84.195:8082/docker-local/nginx:v1
+docker push 3.110.84.195:8082/docker-local/nginx:v1
+
