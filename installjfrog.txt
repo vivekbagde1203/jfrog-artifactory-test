@@ -109,17 +109,52 @@ curl -fL --retry 3 \
   -o "jfrog-artifactory-jcr-${ART_VERSION}.deb" \
   "https://releases.jfrog.io/artifactory/artifactory-jcr-debs/pool/jfrog-artifactory-jcr/jfrog-artifactory-jcr-${ART_VERSION}.deb"
 
+if 404
+apt update
 
-ls -lh *.deb
+apt install -y \
+  curl \
+  wget \
+  gnupg \
+  ca-certificates \
+  net-tools
 
-file *.deb
+Configure JFrog GPG key
+mkdir -p /etc/apt/keyrings
 
-dpkg-deb -I "jfrog-artifactory-jcr-${ART_VERSION}.deb"
 
+curl -fsSL \
+  https://releases.jfrog.io/artifactory/api/gpg/key/public \
+  | gpg --dearmor \
+  -o /etc/apt/keyrings/jfrog.gpg
 
-Install Artifactory DEB package
-sudo apt install -y \
-  "./jfrog-artifactory-jcr-${ART_VERSION}.deb"
+chmod 644 /etc/apt/keyrings/jfrog.gpg
+
+Configure JFrog repository
+echo "deb [signed-by=/etc/apt/keyrings/jfrog.gpg] https://releases.jfrog.io/artifactory/artifactory-debs noble main" \
+> /etc/apt/sources.list.d/jfrog.list
+
+Discover available JCR versions
+apt update
+apt-cache policy jfrog-artifactory-jcr
+apt-cache madison jfrog-artifactory-jcr
+
+apt install -y postgresql-client-16
+psql -h 172.31.11.28 \
+     -p 5432 \
+     -U artifactory \
+     -d artifactorydb \
+     -W
+Enter Password:-> Password@123
+
+SELECT current_database(), current_user;
+\q
+
+apt install -y jfrog-artifactory-jcr=7.161.26
+
+##Install Artifactory DEB package
+##sudo apt install -y \
+##  "./jfrog-artifactory-jcr-${ART_VERSION}.deb"
 
 
 Make sure Artifactory is stopped before configuring the database:
