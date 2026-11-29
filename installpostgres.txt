@@ -1,0 +1,191 @@
+Install PostgreSQL as a system service
+Install required packages
+sudo hostnamectl set-hostname jfrog-postgresql-01
+
+sudo apt update
+
+sudo apt install -y \
+  curl \
+  vim \
+  wget \
+  net-tools \
+  xfsprogs \
+  openssl
+
+Prepare the 50 GB EBS volume
+lsblk -o NAME,SIZE,FSTYPE,MOUNTPOINTS
+Expected output:
+NAME          SIZE FSTYPE MOUNTPOINTS
+nvme0n1        20G
+├─nvme0n1p1    19G ext4   /
+nvme1n1        50G
+
+Warning: Verify that /dev/nvme1n1 is your new, empty 50 GB EBS volume. Formatting an existing disk destroys its data.
+
+Format the disk:
+sudo mkfs.xfs /dev/nvme1n1
+
+Create the mount point:
+sudo mkdir -p /var/lib/postgresql
+
+Mount the disk:
+sudo mount /dev/nvme1n1 /var/lib/postgresql
+
+Configure persistent mounting:
+UUID=$(sudo blkid -s UUID -o value /dev/nvme1n1)
+
+echo "UUID=${UUID} /var/lib/postgresql xfs defaults 0 0" \
+  | sudo tee -a /etc/fstab
+
+
+Verify:
+sudo mount -a
+
+findmnt /var/lib/postgresql
+
+df -hT /var/lib/postgresql
+
+
+We are mounting the disk before installing PostgreSQL so its database files are created directly on the dedicated EBS volume.
+
+Install PostgreSQL 16
+Ubuntu 24.04 provides PostgreSQL 16 through its package repositories.
+
+sudo apt update
+
+sudo apt install -y \
+  postgresql-16 \
+  postgresql-client-16 \
+  postgresql-contrib
+
+
+sudo systemctl enable --now postgresql
+sudo systemctl status postgresql
+sudo systemctl status postgresql@16-main
+
+psql --version
+sudo pg_lsclusters
+
+Understand PostgreSQL directories
+/etc/postgresql/16/main/
+  ├── postgresql.conf
+  ├── pg_hba.conf
+  └── pg_ident.conf
+
+/var/lib/postgresql/16/main/
+  ├── base/
+  ├── global/
+  ├── pg_wal/
+  └── PG_VERSION
+
+/var/log/postgresql/
+  └── postgresql-16-main.log
+
+File	          Purpose
+postgresql.conf	Database server configuration
+pg_hba.conf	    Client authentication and access rules
+base/	          Database files
+pg_wal/        	Write-ahead transaction logs
+global/	        Cluster-wide database information
+
+Configure PostgreSQL remote connections
+
+Take a configuration backup:
+sudo cp /etc/postgresql/16/main/postgresql.conf \
+  /etc/postgresql/16/main/postgresql.conf.bak
+
+sudo vi /etc/postgresql/16/main/postgresql.conf
+listen_addresses = 'localhost,10.0.2.10'
+
+port = 5432
+max_connections = 200
+shared_buffers = 1GB
+effective_cache_size = 4GB
+maintenance_work_mem = 256MB
+work_mem = 4MB
+password_encryption = scram-sha-256
+
+
+Parameter	            Purpose
+listen_addresses	    Allows connections on private IP
+max_connections	      Maximum concurrent DB connections
+shared_buffers	      PostgreSQL memory cache
+effective_cache_size	Query planner cache estimate
+maintenance_work_mem	Memory for maintenance operations
+work_mem	Memory per  query operation
+password_encryption	  Secure password hashing
+
+
+Configure PostgreSQL authentication
+Take a backup
+sudo cp /etc/postgresql/16/main/pg_hba.conf \
+  /etc/postgresql/16/main/pg_hba.conf.bak
+
+sudo vi /etc/postgresql/16/main/pg_hba.conf
+# TYPE DATABASE       USER         ADDRESS         METHOD
+
+host   artifactorydb  artifactory  10.0.1.10/32    scram-sha-256
+
+sudo systemctl restart postgresql@16-main
+
+sudo systemctl status postgresql@16-main
+
+sudo ss -lntp | grep 5432
+
+Create Artifactory database and user
+Generate a strong database password:
+openssl rand -hex 24
+
+Connect to PostgreSQL as the administrator:
+sudo -u postgres psql
+
+CREATE ROLE artifactory WITH LOGIN;
+
+\password artifactory
+
+
+Create the database:
+CREATE DATABASE artifactorydb
+WITH OWNER artifactory
+ENCODING 'UTF8'
+TEMPLATE template0;
+
+Restrict database access:
+REVOKE CONNECT
+ON DATABASE artifactorydb
+FROM PUBLIC;
+
+
+GRANT CONNECT
+ON DATABASE artifactorydb
+TO artifactory;
+
+Verify:
+\l
+\du
+
+Connect to the new database:
+\c artifactorydb
+
+Check tables:
+\dt
+
+Exit
+/q
+
+Protect against missing EBS mounts
+Configure PostgreSQL to require its dedicated data volume before starting.
+
+sudo systemctl edit postgresql@16-main.service
+[Unit]
+RequiresMountsFor=/var/lib/postgresql
+
+sudo systemctl daemon-reload
+
+sudo systemctl restart postgresql@16-main
+
+
+
+
+
+
