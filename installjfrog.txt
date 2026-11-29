@@ -1,0 +1,253 @@
+Install JFrog Artifactory as a system service
+Install prerequisites
+
+sudo hostnamectl set-hostname jfrog-artifactory-01
+
+sudo apt update
+
+sudo apt install -y \
+  curl \
+  wget \
+  vim \
+  net-tools \
+  xfsprogs \
+  netcat-openbsd \
+  postgresql-client-16
+
+free -h
+
+nproc
+
+df -h
+
+cat /etc/os-release
+
+Prepare the 100 GB EBS volume
+lsblk -o NAME,SIZE,FSTYPE,MOUNTPOINTS
+
+Expected output:
+NAME          SIZE FSTYPE MOUNTPOINTS
+nvme0n1        30G
+├─nvme0n1p1    29G ext4   /
+nvme1n1       100G
+
+
+Verify that the 100 GB disk is new and empty before formatting.
+sudo mkfs.xfs /dev/nvme1n1
+
+Create the JFrog mount directory:
+sudo mkdir -p /opt/jfrog
+
+Mount the disk:
+sudo mount /dev/nvme1n1 /opt/jfrog
+
+Configure persistent mounting:
+UUID=$(sudo blkid -s UUID -o value /dev/nvme1n1)
+
+echo "UUID=${UUID} /opt/jfrog xfs defaults 0 0" \
+  | sudo tee -a /etc/fstab
+
+
+Verify:
+sudo mount -a
+
+findmnt /opt/jfrog
+
+df -hT /opt/jfrog
+
+Artifactory application binaries, configurations, logs and filestore will all reside on this dedicated EBS volume.
+
+Verify PostgreSQL connectivity from Artifactory
+First, verify network connectivity:
+nc -zv 10.0.2.10 5432
+
+Verify username and password authentication:
+psql \
+  -h 10.0.2.10 \
+  -p 5432 \
+  -U artifactory \
+  -d artifactorydb \
+  -W
+
+
+Enter the database password:--> Password@123
+
+Execute:
+SELECT current_database();
+
+SELECT current_user;
+
+SELECT version();
+
+Expected:
+current_database
+----------------
+artifactorydb
+
+current_user
+------------
+artifactory
+
+
+Exit:
+\q
+
+
+Do not proceed until this database connection works.
+
+
+
+
+Download JFrog Artifactory JCR DEB package
+mkdir -p ~/jfrog-installation
+
+cd ~/jfrog-installation
+
+ART_VERSION=7.161.15
+
+curl -fL --retry 3 \
+  -o "jfrog-artifactory-jcr-${ART_VERSION}.deb" \
+  "https://releases.jfrog.io/artifactory/artifactory-jcr-debs/pool/jfrog-artifactory-jcr/jfrog-artifactory-jcr-${ART_VERSION}.deb"
+
+
+ls -lh *.deb
+
+file *.deb
+
+dpkg-deb -I "jfrog-artifactory-jcr-${ART_VERSION}.deb"
+
+
+Install Artifactory DEB package
+sudo apt install -y \
+  "./jfrog-artifactory-jcr-${ART_VERSION}.deb"
+
+
+Make sure Artifactory is stopped before configuring the database:
+sudo systemctl stop artifactory
+
+dpkg -l | grep jfrog
+sudo systemctl status artifactory
+
+ls -lh /opt/jfrog/artifactory
+
+
+
+
+Configure PostgreSQL in system.yaml
+export JFROG_HOME=/opt/jfrog
+
+Back up the existing configuration if present:
+sudo cp -a \
+  /opt/jfrog/artifactory/var/etc/system.yaml \
+  /opt/jfrog/artifactory/var/etc/system.yaml.bak
+
+
+sudo vi /opt/jfrog/artifactory/var/etc/system.yaml
+
+configVersion: 1
+
+shared:
+
+  node:
+    id: jfrog-artifactory-01
+    ip: 10.0.1.10
+    haEnabled: false
+
+  database:
+    type: postgresql
+    driver: org.postgresql.Driver
+    url: jdbc:postgresql://10.0.2.10:5432/artifactorydb
+    username: artifactory
+    password: "REPLACE_WITH_DATABASE_PASSWORD"
+
+  extraJavaOpts: "-Xms2g -Xmx6g"
+
+
+Understand system.yaml
+Parameter	          Purpose
+node.id	            Unique Artifactory node identifier
+node.ip	            Artifactory private IP
+haEnabled	          Disable HA for single node
+database.type	      PostgreSQL backend
+database.driver	    PostgreSQL JDBC driver
+database.url	      Remote database connection
+database.username	  PostgreSQL application user
+extraJavaOpts	      JVM heap configuration
+
+I selected a 6 GB maximum JVM heap for our 16 GB EC2 server, leaving memory for other Artifactory services and the operating system.
+
+Verify ownership and permissions
+Native installation creates an Artifactory operating-system user.
+
+id artifactory
+ls -ld /opt/jfrog/artifactory/var
+
+Set the configuration file ownership:
+sudo chown artifactory:artifactory \
+  /opt/jfrog/artifactory/var/etc/system.yaml
+
+Restrict access:
+sudo chmod 600 \
+  /opt/jfrog/artifactory/var/etc/system.yaml
+
+Unlike the container installation, we do not need to manually assign UID 1030 to the installation directories.
+
+Configure systemd mount dependency
+sudo systemctl edit artifactory.service
+
+[Unit]
+RequiresMountsFor=/opt/jfrog
+Wants=network-online.target
+After=network-online.target
+
+sudo systemctl daemon-reload
+
+
+
+
+
+Start Artifactory
+sudo systemctl enable artifactory
+sudo systemctl start artifactory
+sudo systemctl start artifactory
+sudo journalctl -u artifactory -f
+
+sudo tail -f \
+  /opt/jfrog/artifactory/var/log/console.log
+
+
+sudo tail -f \
+  /opt/jfrog/artifactory/var/log/artifactory-service.log
+
+
+
+Verify Artifactory health
+curl -i \
+  http://localhost:8082/artifactory/api/system/ping
+
+curl -i \
+  http://localhost:8082/router/api/v1/system/health
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
