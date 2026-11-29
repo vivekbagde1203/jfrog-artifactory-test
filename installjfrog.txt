@@ -152,6 +152,10 @@ SELECT current_database(), current_user;
 
 apt install -y jfrog-artifactory-jcr=7.161.26
 
+apt-mark hold jfrog-artifactory-jcr
+systemctl stop artifactory
+
+
 ##Install Artifactory DEB package
 ##sudo apt install -y \
 ##  "./jfrog-artifactory-jcr-${ART_VERSION}.deb"
