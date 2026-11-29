@@ -229,6 +229,68 @@ curl -i \
   http://localhost:8082/router/api/v1/system/health
 
 
+==================================================================>>>>>>
+Default credentials:
+Parameter	Value
+Username	admin
+Password	password
+
+
+Change the default password immediately.
+
+Complete the initial onboarding wizard.
+
+JCR does not require a commercial license activation.
+
+Create a Docker local repository:--->
+Parameter	Value
+Package type	   Docker
+Repository type	 Local
+Repository key	 docker-local
+
+http://localhost:8082/docker-local/IMAGE_NAME:TAG
+
+
+Create a Docker user
+Create a dedicated user:
+docker-user
+
+
+Create a permission target granting access to docker-local.
+Permission	Access
+Read	            Yes
+Deploy/Cache	    Yes
+Delete/Overwrite	No
+Manage	          No
+Admin	            No
+Generate an access token for this user.
+
+
+docker login http://publicip:8082 -u docker-user
+
+docker pull nginx:alpine
+docker tag nginx:alpine \
+  localhost:8082/docker-local/nginx:v1
+
+
+docker push \
+  localhost:8082/docker-local/nginx:v1
+
+
+
+
+Pull images from Artifactory
+docker pull \
+  localhost:8082/docker-local/nginx:v1
+
+docker pull \
+  localhost:8082/docker-local/studenthub:v1.0.1
+
+docker images
+
+
+
+
 
 
 
